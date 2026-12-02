@@ -28,6 +28,10 @@ from . import learning_notice
 from homeassistant.util import dt as dt_util
 
 from .fan import FanGuard, cold_air, lowest_fan
+
+# Home Assistant moved climate temperatures to native_* (the old names stop working in
+# 2027.11). Versions before that only know the old names, so they get aliases below.
+_LEGACY_TEMPERATURE_API = not hasattr(ClimateEntity, "native_current_temperature")
 from .followme import FollowMe, Steering
 from .const import (
     AWAY_STATES,
@@ -168,7 +172,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         | ClimateEntityFeature.TURN_OFF
         | ClimateEntityFeature.TURN_ON
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     # Kept for the cards and restore, but too large and too lively for the recorder.
     _unrecorded_attributes = frozenset({
@@ -393,7 +397,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
             modes=pump.attributes.get("fan_modes"), compressor=self.unit.compressor_on(),
             power=self.unit.power(), told_to_stop=self.stop_requested() and self._hvac_mode != HVACMode.OFF,
             night=self._fan.night_enabled and self.is_night(),
-            cold=cold_air(pump.state, self.unit.supply_temperature(), self.current_temperature),
+            cold=cold_air(pump.state, self.unit.supply_temperature(), self.native_current_temperature),
         )
         if action is None:
             return
@@ -432,7 +436,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         return self._preset_mode
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         return self.unit.room_temperature().value
 
     @property
@@ -441,7 +445,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         return round(value) if value is not None else None
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         if self._hvac_mode == HVACMode.HEAT_COOL:
             return None
         if self._hvac_mode == HVACMode.COOL:
@@ -449,12 +453,19 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         return self._heat_target
 
     @property
-    def target_temperature_low(self):
+    def native_target_temperature_low(self):
         return self._heat_target if self._hvac_mode == HVACMode.HEAT_COOL else None
 
     @property
-    def target_temperature_high(self):
+    def native_target_temperature_high(self):
         return self._cool_target if self._hvac_mode == HVACMode.HEAT_COOL else None
+
+    if _LEGACY_TEMPERATURE_API:  # Home Assistant before the native temperature API
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
+        target_temperature_low = native_target_temperature_low
+        target_temperature_high = native_target_temperature_high
 
     @property
     def extra_state_attributes(self):
@@ -502,7 +513,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
             "opening_open_since_timestamp": self._opening_open_since,
             "opening_closed_since_timestamp": self._opening_closed_since,
             **self._fan.attributes(),
-            "sensor_available": self.current_temperature is not None,
+            "sensor_available": self.native_current_temperature is not None,
             "sensor_loss_grace_seconds": self._sensor_loss_grace,
             "heat_target_saved": self._heat_target,
             "cool_target_saved": self._cool_target,
@@ -719,7 +730,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
                 self.hass, self._periodic_update, timedelta(seconds=_EVALUATION_SECONDS)
             )
         )
-        self._last_sensor_value = self.current_temperature
+        self._last_sensor_value = self.native_current_temperature
         self._update_opening()
         pump_state = self.hass.states.get(self._heat_pump)
         if pump_state is not None:
@@ -747,7 +758,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
     def _state_changed(self, event: Event) -> None:
         entity_id = event.data.get("entity_id")
         if entity_id in self._sensors:
-            value = self.current_temperature
+            value = self.native_current_temperature
             if value != self._last_sensor_value:
                 self._last_sensor_value = value
                 self._sensor_stable_since = time()
@@ -1070,7 +1081,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         unit would regulate on its own (warmer) sensor, and the thermostat with
         hysteresis and neutral idle takes over.
         """
-        if self._regulation != REGULATION_UNIT or self.current_temperature is None:
+        if self._regulation != REGULATION_UNIT or self.native_current_temperature is None:
             return False
         switch = self.unit.entity("follow_me")
         state = self.hass.states.get(switch) if switch else None
@@ -1147,7 +1158,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
             return
         if self._preset_mode == PRESET_MANUAL:
             self._preset_mode = PRESET_AUTO
-        temperature = self.current_temperature
+        temperature = self.native_current_temperature
         if temperature is None:
             if self._sensor_unavailable_since is None:
                 self._sensor_unavailable_since = now
@@ -1217,7 +1228,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
                     return
                 await self._disable_thermostats()
                 if desired in (HVACMode.HEAT, HVACMode.COOL) and self._unit_regulates():
-                    room = self.current_temperature
+                    room = self.native_current_temperature
                     steering = self._steering()
                     if room is not None:
                         self._fm.value(room, steering)  # advance start/hold/stop on time, too
@@ -1459,7 +1470,7 @@ class QlimaThermostat(ClimateEntity, RestoreEntity):
         desired = self._eff_heat() if mode == HVACMode.HEAT else self._eff_cool()
         if self._compensate and not self._unit_regulates():
             internal = pump.attributes.get("current_temperature")
-            external = self.current_temperature
+            external = self.native_current_temperature
             try:
                 desired += float(internal) - float(external)
             except (TypeError, ValueError):

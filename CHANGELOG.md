@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.5 (firmware 1.5.0)
+Change by Claude AI.
+- **Ready for Home Assistant 2027.11.** The thermostat now gives its room temperature, targets and unit through Home Assistant's new `native_*` climate properties. Home Assistant 2026.11 warned that the old names (`current_temperature`, `target_temperature`, `target_temperature_low/high`, `_attr_temperature_unit`) stop working in 2027.11. Older Home Assistant versions keep working through aliases. The thermostat behaves exactly as before.
+- Test for the firmware install through ESPHome Builder updated to the 1.14.4 behaviour (Builder's own update, Builder's direct install, Builder unreachable); CI is green again.
+
 ## 1.14.4 (firmware 1.5.0)
 Change by Claude AI.
 - **Firmware update through ESPHome Builder works again.** The *Firmware* entity's Install handed over to ESPHome Builder's update for the device, but Builder only offers an update when its own config or ESPHome version changed – a new Qlima Control release does not count – so Home Assistant refused with "no update available" (seen on a 1.4.5 → 1.5.0 update). It now calls Builder's install directly when Builder shows no update of its own; that builds the device's yaml with the new package. If Builder cannot be reached, the message says to press Install in ESPHome Builder.

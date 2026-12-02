@@ -348,7 +348,7 @@ async def test_half_degree_target(hass, esp_device, sim_clock):
     plant = await _plant(hass, esp_device, sim_clock, room=19.0, outdoor=5.0)
     await plant.entity.async_set_temperature(temperature=21.5)
     await plant.hass.async_block_till_done()
-    assert plant.entity.target_temperature == 21.5
+    assert plant.entity.native_target_temperature == 21.5
     await plant.run(10 * 60)
     low, high = plant.band(6 * 60)
     assert low >= 21.1 and high <= 22.0, (low, high)

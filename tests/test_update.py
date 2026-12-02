@@ -195,8 +195,31 @@ async def test_adopted_esp_installs_through_esphome_builder(hass, esp_device):
     state = _state(hass, "update", "firmware")
     assert state.state == "on" and state.attributes["install_path"] == "esphome_builder"
     assert entity.supported_features
+    # Builder shows an update of its own: its update service installs it.
+    hass.states.async_set(builder.entity_id, "on")
     await entity.async_install(None, False)
     assert calls == [builder.entity_id]  # never the prebuilt online image
+
+    # Builder shows no update (a new Qlima Control release does not count for it):
+    # its own install is called directly; it builds the yaml with the new package.
+    hass.states.async_set(builder.entity_id, "off")
+    built = []
+
+    class _Builder:
+        async def async_install(self, version, backup):
+            built.append((version, backup))
+
+    class _Component:
+        def get_entity(self, entity_id):
+            return _Builder() if entity_id == builder.entity_id else None
+
+    with patch.dict(hass.data, {"update": _Component()}):
+        await entity.async_install(None, False)
+    assert built == [(None, False)] and calls == [builder.entity_id]
+
+    # Builder cannot be reached: a clear message, no install.
+    with patch.dict(hass.data, {"update": None}), pytest.raises(HomeAssistantError):
+        await entity.async_install(None, False)
 
 
 async def test_factory_marker_must_be_current(hass, esp_device):

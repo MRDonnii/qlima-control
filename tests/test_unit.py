@@ -120,7 +120,7 @@ async def test_esp_lookup_and_measurements(hass, esp_device):
     assert _state(hass, "binary_sensor", "heating").state == "on"
     assert _state(hass, "binary_sensor", "unit_online").state == "on"
     thermostat = hass.data[DOMAIN][entry.entry_id]
-    assert thermostat.current_temperature == 21.5
+    assert thermostat.native_current_temperature == 21.5
     assert thermostat.current_humidity == 48
 
 
